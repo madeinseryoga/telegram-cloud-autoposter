@@ -1,0 +1,64 @@
+name: Telegram Channels Cloud Autoposter
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: telegram-autoposter-cycle
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run-autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install system fonts for card rendering
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: |
+          pip install -q -r requirements.txt
+
+      - name: Execute Autoposter Cycle
+        env:
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VK_SERVICE_TOKEN: ${{ secrets.VK_SERVICE_TOKEN }}
+          VK_USER_TOKEN: ${{ secrets.VK_USER_TOKEN }}
+          VK_GROUP_TOKEN_CHINESE: ${{ secrets.VK_GROUP_TOKEN_CHINESE }}
+          VK_GROUP_TOKEN_LUGANSK: ${{ secrets.VK_GROUP_TOKEN_LUGANSK }}
+          VK_GROUP_TOKEN_REALESTATE: ${{ secrets.VK_GROUP_TOKEN_REALESTATE }}
+          TG_API_ID: 2040
+          TG_API_HASH: 'b18441a1ff607e10a989891a5462e627'
+        run: |
+          python -u autoposter.py
+
+      - name: Commit and Push posted history
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          git add posted_history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update posted history"
+            git pull --rebase origin main || true
+            git push
+          else
+            echo "No changes to commit"
+          fi
